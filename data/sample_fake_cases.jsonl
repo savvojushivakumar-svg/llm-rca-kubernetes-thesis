@@ -1,0 +1,3 @@
+{"case_id": "FAKE-001", "fault_type": "memory_exhaustion", "true_root_cause": "memory_limit_too_low", "evidence": {"pod_status": "FAKE: container terminated, reason OOMKilled", "metrics": "FAKE: memory near limit before restart", "logs": "FAKE: no application error"}}
+{"case_id": "FAKE-002", "fault_type": "misconfiguration", "true_root_cause": "missing_env_variable", "evidence": {"pod_status": "FAKE: CrashLoopBackOff", "logs": "FAKE: DB_HOST is not set", "events": "FAKE: back-off restarting failed container"}}
+{"case_id": "FAKE-003", "fault_type": "network_latency", "true_root_cause": "delay_on_service_b", "evidence": {"metrics": "FAKE: latency of service B rises", "traces": "FAKE: slow span in call to service B", "logs": "FAKE: timeout calling service B"}}

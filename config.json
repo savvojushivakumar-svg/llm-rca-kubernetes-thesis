@@ -1,0 +1,9 @@
+{
+  "seed": 42,
+  "fault_types": ["memory_exhaustion", "misconfiguration", "network_latency"],
+  "cases_per_fault": 10,
+  "repeats": 3,
+  "agents": ["baseline", "two_evidence"],
+  "cases_file": "data/sample_fake_cases.jsonl",
+  "results_file": "results/results.jsonl"
+}
