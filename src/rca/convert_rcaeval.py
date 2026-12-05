@@ -104,7 +104,7 @@ def convert(root, out, faults=None):
                 continue
             for run in sorted(os.listdir(os.path.join(root, name))):
                 d = os.path.join(root, name, run)
-                if not os.path.isdir(d) or not os.path.exists(os.path.join(d, "inject_time.txt")):
+                if not run.isdigit() or not os.path.isdir(d) or not os.path.exists(os.path.join(d, "inject_time.txt")):
                     continue
                 ev = case_evidence(d)
                 label = f"{service}_{FAULT_NAMES[fault]}"
