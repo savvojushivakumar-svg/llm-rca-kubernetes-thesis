@@ -9,6 +9,9 @@ Does requiring an LLM agent to cite two independent pieces of supporting evidenc
 ## Status
 Code is complete and unit-tested on **invented** cases with a scripted fake model (`python -m pytest -q`). **No real experiment has been run and there are no results yet.** Real benchmark data is not connected (see `data/README.md`) and the support rubric in `docs/rubric.md` is a proposal to be reviewed by the student.
 
+## Data
+Real cases come from RCAEval RE2-OB (see `data/README.md`). Fault types used: memory exhaustion, CPU exhaustion and network delay. Misconfiguration is not in this dataset, so the research question was adapted (to be agreed with the supervisor).
+
 ## How it works
 - Evidence is recorded (snapshot) data per case: pod status, events, logs, metrics, traces. The agent sees a source only by asking for it, for up to 6 steps.
 - Both agents use the same model and loop and must answer with one label from a closed list.
