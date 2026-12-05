@@ -7,26 +7,38 @@ Student: Shiva Kumar Savvoju. Supervisors: Prof. Iftikhar Ahmed, Prof. Talha Ali
 Does requiring an LLM agent to cite two independent pieces of supporting evidence before concluding improve root cause accuracy and reduce unsupported diagnoses, compared with a standard unconstrained agent, for memory exhaustion, misconfiguration and network latency faults in Kubernetes?
 
 ## Status
-Early scaffold. **No results yet.** The two agents are not implemented (`src/rca/agents.py`), no real benchmark data is connected (`data/README.md`), and the evidence rubric is not written (`docs/rubric.md`).
+Code is complete and unit-tested on **invented** cases with a scripted fake model (`python -m pytest -q`). **No real experiment has been run and there are no results yet.** Real benchmark data is not connected (see `data/README.md`) and the support rubric in `docs/rubric.md` is a proposal to be reviewed by the student.
 
-## AI assistance disclosure
-This project structure was prepared with help from an AI assistant (Claude). The agent logic, evidence rubric, experiments and all thesis text are to be written and understood by the student. Update this section to match what is actually done and what the supervisor allows.
+## How it works
+- Evidence is recorded (snapshot) data per case: pod status, events, logs, metrics, traces. The agent sees a source only by asking for it, for up to 6 steps.
+- Both agents use the same model and loop and must answer with one label from a closed list.
+- **Baseline** is asked to cite evidence but nothing is enforced.
+- **TwoEvidence** is rejected by the code unless it cites quotes that really appear in at least two different sources. It gets one retry, then abstains (empty answer) instead of guessing.
+- Every run stores prediction, cited quotes, tokens, time, steps, retries, abstention, correctness and a grounding count. `support_label` is left empty for manual scoring.
 
 ## Layout
 - `src/rca/data.py` loads cases from JSONL
 - `src/rca/llm.py` calls an OpenAI-compatible API (settings in `.env`)
-- `src/rca/agents.py` baseline and two-evidence agents (to be written)
+- `src/rca/agents.py` baseline and two-evidence agents
+- `src/rca/report.py` per-agent, per-fault summary table
 - `src/rca/run_experiment.py` runs agents, resumable, one JSON line per run
 - `src/rca/scoring.py` automatic correctness and per-fault accuracy
-- `tests/` plumbing tests on invented data
+- `tests/` unit tests on invented data
 
 ## Run
 ```
 pip install -r requirements.txt
 python -m pytest -q
 cp .env.example .env   # fill in, never commit
-python -m rca.run_experiment --config config.json   # run from the src folder or set PYTHONPATH=src
+PYTHONPATH=src python -m rca.run_experiment --config config.json
+PYTHONPATH=src python -m rca.report results/results.jsonl
 ```
 
-## Limits to state in the thesis
+## Known limits (state them in the thesis)
+- The grounding check only proves a quote exists in the source, not that it supports the label; manual scoring covers that.
+- A closed label list makes the task easier than open-ended diagnosis.
+- Snapshot data cannot test the effect of fixes on a live cluster.
+- Abstentions count as incorrect for accuracy and are reported separately.
+
+## Other limits
 One model, three fault types, a small number of cases, free API tiers whose limits change. Record the exact model and run dates.

@@ -1,4 +1,4 @@
-"""Plumbing tests using INVENTED data and a dummy agent. They say nothing about real performance."""
+"""Plumbing tests using INVENTED data and a scripted fake LLM. They say nothing about real performance."""
 import json
 import sys
 from pathlib import Path
@@ -6,39 +6,111 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from rca import run_experiment
-from rca.agents import AGENTS, Agent, Diagnosis
-from rca.data import load_cases
-from rca.scoring import is_correct, summarize
+from rca.agents import BaselineAgent, TwoEvidenceAgent, parse_json
+from rca.data import load_cases, load_labels
+from rca.llm import LLMReply
+from rca.report import build
+from rca.scoring import grounded_sources, is_correct, summarize
 
 CASES = Path(__file__).resolve().parents[1] / "data" / "sample_fake_cases.jsonl"
+LABELS = load_labels(CASES)
+MEM = load_cases(CASES, fault_types=["memory_exhaustion"])[0]
 
 
-class AlwaysMemory(Agent):
-    name = "always_memory"
+class Scripted:
+    """Returns pre-written replies in order, like a model would."""
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.seen = []
 
-    def diagnose(self, case):
-        return Diagnosis(root_cause="memory_limit_too_low", tokens=1)
+    def chat(self, messages):
+        self.seen.append(messages)
+        return LLMReply(self.replies.pop(0), 10, 0.1)
 
 
-def test_load_and_filter():
-    cs = load_cases(CASES, fault_types=["memory_exhaustion"])
-    assert [c.case_id for c in cs] == ["FAKE-001"]
+def j(**kw):
+    return json.dumps(kw)
 
 
-def test_correctness_ignores_case_and_underscores():
+READ_STATUS = j(action="read", source="pod_status")
+READ_METRICS = j(action="read", source="metrics")
+GOOD = j(action="final", root_cause="memory_limit_too_low", evidence=[
+    {"source": "pod_status", "quote": "reason oomkilled"},
+    {"source": "metrics", "quote": "MEMORY NEAR LIMIT"}])
+ONE = j(action="final", root_cause="memory_limit_too_low",
+        evidence=[{"source": "pod_status", "quote": "OOMKilled"}])
+
+
+def test_parse_json_inside_text():
+    assert parse_json('Sure: {"action": "read", "source": "logs"} done')["source"] == "logs"
+    assert parse_json("no json") is None
+
+
+def test_loaders():
+    assert [c.case_id for c in load_cases(CASES, fault_types=["memory_exhaustion"])] == ["FAKE-001"]
+    assert "memory_limit_too_low" in LABELS
+
+
+def test_correctness_and_grounding():
     assert is_correct("Memory limit too low", "memory_limit_too_low")
-    assert not is_correct("missing_env_variable", "memory_limit_too_low")
+    ev = {"logs": "Error: DB_HOST is not set", "metrics": "x"}
+    cited = [{"source": "logs", "quote": "db_host IS not  set"},
+             {"source": "metrics", "quote": "invented text"},
+             {"source": "nope", "quote": "x"}]
+    assert grounded_sources(cited, ev) == {"logs"}
 
 
-def test_runner_resumes(tmp_path, monkeypatch):
-    monkeypatch.setitem(AGENTS, "always_memory", AlwaysMemory)
-    cfg = {"seed": 1, "fault_types": ["memory_exhaustion", "misconfiguration"],
-           "cases_per_fault": 5, "repeats": 2, "agents": ["always_memory"],
-           "cases_file": str(CASES), "results_file": str(tmp_path / "r.jsonl")}
-    run_experiment.run(cfg, llm=None)
-    run_experiment.run(cfg, llm=None)  # second call must not duplicate
+def test_baseline_accepts_one_quote():
+    llm = Scripted([READ_STATUS, ONE])
+    d = BaselineAgent(llm, LABELS).diagnose(MEM)
+    assert d.root_cause == "memory_limit_too_low" and d.retries == 0 and d.tokens == 20
+
+
+def test_two_evidence_accepts_two_real_sources():
+    llm = Scripted([READ_STATUS, READ_METRICS, GOOD])
+    d = TwoEvidenceAgent(llm, LABELS).diagnose(MEM)
+    assert d.root_cause == "memory_limit_too_low" and not d.abstained and d.retries == 0
+
+
+def test_two_evidence_retries_then_succeeds():
+    llm = Scripted([READ_STATUS, ONE, READ_METRICS, GOOD])
+    d = TwoEvidenceAgent(llm, LABELS).diagnose(MEM)
+    assert d.retries == 1 and d.root_cause == "memory_limit_too_low" and not d.abstained
+
+
+def test_two_evidence_abstains_when_rule_still_broken():
+    llm = Scripted([READ_STATUS, ONE, ONE])
+    d = TwoEvidenceAgent(llm, LABELS).diagnose(MEM)
+    assert d.abstained and d.root_cause == ""
+
+
+def test_fabricated_quote_is_rejected():
+    fake = j(action="final", root_cause="memory_limit_too_low", evidence=[
+        {"source": "pod_status", "quote": "OOMKilled"}, {"source": "metrics", "quote": "made up"}])
+    llm = Scripted([READ_STATUS, fake, READ_METRICS, GOOD])
+    d = TwoEvidenceAgent(llm, LABELS).diagnose(MEM)
+    assert d.retries == 1 and not d.abstained
+
+
+def test_invalid_label_is_sent_back():
+    bad = j(action="final", root_cause="gremlins", evidence=[])
+    llm = Scripted([bad, ONE])
+    d = BaselineAgent(llm, LABELS).diagnose(MEM)
+    assert d.retries == 1 and d.root_cause == "memory_limit_too_low"
+
+
+def test_unreadable_reply_and_step_limit():
+    llm = Scripted(["blah"] * 6)
+    d = BaselineAgent(llm, LABELS).diagnose(MEM)
+    assert d.abstained and d.steps == 6
+
+
+def test_runner_resume_and_report(tmp_path):
+    cfg = {"seed": 1, "fault_types": ["memory_exhaustion"], "cases_per_fault": 5, "repeats": 2,
+           "agents": ["baseline"], "cases_file": str(CASES), "results_file": str(tmp_path / "r.jsonl")}
+    run_experiment.run(cfg, Scripted([READ_STATUS, ONE] * 2))
+    run_experiment.run(cfg, Scripted([]))  # everything already done: no model calls
     rows = [json.loads(x) for x in Path(cfg["results_file"]).read_text().splitlines()]
-    assert len(rows) == 4
-    acc = summarize(rows)
-    assert acc[("always_memory", "memory_exhaustion")] == 1.0
-    assert acc[("always_memory", "misconfiguration")] == 0.0
+    assert len(rows) == 2 and all(r["correct"] and r["grounded_sources"] == 1 for r in rows)
+    assert summarize(rows)[("baseline", "memory_exhaustion")] == 1.0
+    assert build(rows)[0]["correct_but_under_2_grounded"] == 1.0
