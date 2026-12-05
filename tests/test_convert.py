@@ -35,3 +35,12 @@ def test_convert(tmp_path):
     assert ev["metrics"].splitlines()[1].startswith("checkoutservice_mem: before=")
     assert "order placed" in ev["log_activity"]
     assert "memory" not in json.dumps(ev).replace("checkoutservice_mem", "")  # label never leaks
+
+
+def test_zero_baseline_is_bounded_and_noise_is_dropped(tmp_path):
+    from rca.convert_rcaeval import _changes
+    p = tmp_path / "x.csv"
+    p.write_text("time,a,b\n" + "\n".join(f"{t},{0 if t < 100 else 5},{7}" for t in range(0, 200, 10)))
+    rows = _changes(str(p), 100)
+    assert [r[1] for r in rows] == ["a"]       # b never changes, so it is dropped
+    assert rows[0][5] <= 20.0001               # zero baseline no longer explodes

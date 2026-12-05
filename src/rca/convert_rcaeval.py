@@ -16,6 +16,7 @@ import pandas as pd
 FAULT_NAMES = {"mem": "memory_exhaustion", "cpu": "cpu_exhaustion", "disk": "disk_exhaustion",
                "delay": "network_latency", "loss": "packet_loss", "socket": "socket_exhaustion"}
 TOP = 8
+MIN_Z = 2.0  # only changes at least this many normal fluctuations are reported
 SYMPTOM = ("Customers report that the Online Boutique shop became slow or is failing. "
            "Find which service has the root cause and what kind of fault it is.")
 
@@ -45,19 +46,20 @@ def _changes(path, t0, rename=None):
         if b.empty or a.empty:
             continue
         bm, am = float(b.mean()), float(a.mean())
-        scale = max(float(b.std()) if len(b) > 1 else 0.0, 0.05 * abs(bm), 1e-9)
+        scale = max(float(b.std()) if len(b) > 1 else 0.0, 0.05 * max(abs(bm), abs(am)), 1e-6)
         z = (am - bm) / scale
         pct = (am - bm) / abs(bm) * 100 if abs(bm) > 1e-9 else float("nan")
-        rows.append((abs(z), (rename or {}).get(c, c), bm, am, pct, z))
+        if abs(z) >= MIN_Z:
+            rows.append((abs(z), (rename or {}).get(c, c), bm, am, pct, z))
     rows.sort(reverse=True)
     return rows[:TOP]
 
 
 def _fmt(rows, t0):
     head = (f"Incident start (unix seconds): {int(t0)}. Mean value after the start versus before it; "
-            f"the {TOP} largest changes (z = change measured in normal fluctuations):")
+            f"up to {TOP} largest changes of at least {MIN_Z:g} normal fluctuations (z):")
     if not rows:
-        return head + "\nno usable data"
+        return head + "\nno significant change in any item (or no usable data)"
     lines = []
     for _, name, bm, am, pct, z in rows:
         p = "n/a" if pct != pct else f"{pct:+.0f}%"
