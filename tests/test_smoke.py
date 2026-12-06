@@ -114,3 +114,28 @@ def test_runner_resume_and_report(tmp_path):
     assert len(rows) == 2 and all(r["correct"] and r["grounded_sources"] == 1 for r in rows)
     assert summarize(rows)[("baseline", "memory_exhaustion")] == 1.0
     assert build(rows)[0]["correct_but_under_2_grounded"] == 1.0
+
+
+def test_llm_retries_on_rate_limit():
+    import types
+    from rca.llm import LLM
+
+    class Limited(Exception):
+        status_code = 429
+
+    calls = {"n": 0}
+
+    def create(**kw):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise Limited()
+        msg = types.SimpleNamespace(content="ok")
+        return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)],
+                                     usage=types.SimpleNamespace(total_tokens=7))
+
+    llm = object.__new__(LLM)
+    llm.model, llm.temperature, llm.max_tries, llm.wait_seconds = "m", 0.0, 6, 0
+    llm.client = types.SimpleNamespace(chat=types.SimpleNamespace(
+        completions=types.SimpleNamespace(create=create)))
+    reply = llm.chat([{"role": "user", "content": "hi"}])
+    assert reply.text == "ok" and reply.tokens == 7 and calls["n"] == 3
