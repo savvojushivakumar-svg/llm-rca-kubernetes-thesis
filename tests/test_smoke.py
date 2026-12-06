@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from rca import run_experiment
-from rca.agents import BaselineAgent, TwoEvidenceAgent, parse_json
+from rca.agents import MAX_STEPS, BaselineAgent, TwoEvidenceAgent, parse_json
 from rca.data import load_cases, load_labels
 from rca.llm import LLMReply
 from rca.report import build
@@ -79,9 +79,9 @@ def test_two_evidence_retries_then_succeeds():
 
 
 def test_two_evidence_abstains_when_rule_still_broken():
-    llm = Scripted([READ_STATUS, ONE, ONE])
+    llm = Scripted([READ_STATUS, ONE, ONE, ONE])
     d = TwoEvidenceAgent(llm, LABELS).diagnose(MEM)
-    assert d.abstained and d.root_cause == ""
+    assert d.abstained and d.root_cause == "" and d.retries == 2
 
 
 def test_fabricated_quote_is_rejected():
@@ -94,15 +94,15 @@ def test_fabricated_quote_is_rejected():
 
 def test_invalid_label_is_sent_back():
     bad = j(action="final", root_cause="gremlins", evidence=[])
-    llm = Scripted([bad, ONE])
+    llm = Scripted([READ_STATUS, bad, ONE])
     d = BaselineAgent(llm, LABELS).diagnose(MEM)
     assert d.retries == 1 and d.root_cause == "memory_limit_too_low"
 
 
 def test_unreadable_reply_and_step_limit():
-    llm = Scripted(["blah"] * 6)
+    llm = Scripted(["blah"] * MAX_STEPS)
     d = BaselineAgent(llm, LABELS).diagnose(MEM)
-    assert d.abstained and d.steps == 6
+    assert d.abstained and d.steps == MAX_STEPS
 
 
 def test_runner_resume_and_report(tmp_path):
@@ -139,3 +139,29 @@ def test_llm_retries_on_rate_limit():
         completions=types.SimpleNamespace(create=create)))
     reply = llm.chat([{"role": "user", "content": "hi"}])
     assert reply.text == "ok" and reply.tokens == 7 and calls["n"] == 3
+
+
+def test_several_reads_in_one_message_and_case_insensitive():
+    llm = Scripted([READ_STATUS.replace("pod_status", "POD_STATUS") + READ_METRICS, GOOD])
+    d = TwoEvidenceAgent(llm, LABELS).diagnose(MEM)
+    assert d.sources_read == ["pod_status", "metrics"] and not d.abstained and d.steps == 2
+
+
+def test_final_before_reading_is_ignored_for_both_agents():
+    for A in (BaselineAgent, TwoEvidenceAgent):
+        llm = Scripted([GOOD, READ_STATUS + READ_METRICS, GOOD])
+        d = A(llm, LABELS).diagnose(MEM)
+        assert d.sources_read == ["pod_status", "metrics"] and d.root_cause == "memory_limit_too_low"
+
+
+def test_answer_without_any_read_is_sent_back():
+    llm = Scripted([ONE, READ_STATUS, ONE])
+    d = BaselineAgent(llm, LABELS).diagnose(MEM)
+    assert d.retries == 1 and d.sources_read == ["pod_status"]
+
+
+def test_no_significant_change_quote_does_not_count():
+    ev = {"logs": "no significant change in any item", "metrics": "cpu up"}
+    cited = [{"source": "logs", "quote": "no significant change in any item"},
+             {"source": "metrics", "quote": "cpu up"}]
+    assert grounded_sources(cited, ev) == {"metrics"}

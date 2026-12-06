@@ -26,6 +26,8 @@ def grounded_sources(cited, evidence):
         if not isinstance(item, dict):
             continue
         src, quote = item.get("source"), _squash(item.get("quote", ""))
+        if "no significant change" in quote:  # an empty source is not evidence of a cause
+            continue
         if src in evidence and quote and quote in _squash(evidence[src]):
             ok.add(src)
     return ok

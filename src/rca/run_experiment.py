@@ -36,7 +36,7 @@ def run(config, llm, agent_names=None):
                         "fault_type": case.fault_type, "truth": case.true_root_cause,
                         "prediction": d.root_cause, "cited_evidence": d.cited_evidence,
                         "correct": is_correct(d.root_cause, case.true_root_cause),
-                        "abstained": d.abstained, "steps": d.steps, "retries": d.retries,
+                        "abstained": d.abstained, "sources_read": d.sources_read, "steps": d.steps, "retries": d.retries,
                         "grounded_sources": n_ok, "grounding": grounding_level(n_ok),
                         "tokens": d.tokens, "seconds": d.seconds, "raw": d.raw,
                         "support_label": None,  # fill by hand with docs/rubric.md
