@@ -5,7 +5,7 @@
     "cpu_exhaustion",
     "network_latency"
   ],
-  "cases_per_fault": 15,
+  "cases_per_fault": 10,
   "repeats": 1,
   "agents": [
     "baseline",
