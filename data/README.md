@@ -9,13 +9,13 @@ Case format (one JSON object per line):
 | case_id | unique id |
 | fault_type | e.g. memory_exhaustion, misconfiguration, network_latency |
 | true_root_cause | ground-truth label |
-| evidence | dict: source name -> text (pod_status, events, logs, metrics, traces) |
+| evidence | dict: source name -> text (metrics, trace_latency, trace_errors, log_activity) |
 
 Real cases must come from a public benchmark whose licence allows this use. Record the source, version and licence here:
 
 - Source: RCAEval RE2-OB (Online Boutique, multi-source), Zenodo record 14590730, via the RCAEval Python package. Paper: https://arxiv.org/pdf/2412.17015
-- Licence: TODO (check the Zenodo page and cite it; do not publish the data until confirmed)
-- Download date: TODO
+- Licence: Creative Commons Attribution 4.0 International (checked on the Zenodo pages of records 14590730 and 14504480 on 9 December 2026). The converted file is a derived work; credit the RCAEval authors.
+- Download date: 6 December 2026 (via Colab)
 
 ## Converting RCAEval
 `python src/rca/convert_rcaeval.py data/RE2/RE2-OB data/rcaeval_re2ob_cases.jsonl --faults mem cpu delay`
