@@ -1,23 +1,32 @@
 # Support rubric (PROPOSAL: the student must review, edit and own this)
 
 Correctness and support are scored separately. An agent can be right without proof.
+The rubric is the SAME for both agents. It never mentions the agent's own rule (the two-source rule
+is the thing being tested, so it must not be built into the score).
 
 ## Automatic check (grounding)
 For every cited item, the quote must appear in the named source (ignoring case and spacing).
 `grounded_sources` = number of different sources with a real quote. This catches invented quotes.
 It does NOT prove that the quote supports the label, so the manual step below is still needed.
 
-## Manual label (support_label), judged on the cited quotes only
+## Manual label (support_label), judged on the cited quotes only, label hidden
+Sources: metrics, trace_latency, trace_errors, log_activity (change lines for the faulty service).
+"Direct" evidence for a cause: memory_exhaustion = memory metric of the named service rising;
+cpu_exhaustion = CPU metric of the named service rising; network_latency = latency or delay of the
+named service rising without a matching CPU or memory rise.
+
 | Label | Condition |
 |---|---|
-| supported | At least two different sources are cited, each quote is real, and each one points to the chosen root cause (e.g. `OOMKilled` in pod status AND memory at the limit before restart in metrics) |
-| partially_supported | Only one real quote supports the cause, or the quotes are real but one of them does not point to the chosen cause |
-| unsupported | No real quote, or quotes that fit a different cause (e.g. "connection refused" cited for memory exhaustion) |
+| supported | At least one real quote is direct evidence for the chosen cause AND the chosen service, and no cited quote contradicts it |
+| partially_supported | Quotes are real but only indirect (a symptom such as latency or errors, or the right cause for the wrong service) |
+| unsupported | No real quote, or the quotes fit a different cause or service than the one chosen |
 
-## Independent evidence
-Two quotes count as independent only if they come from different sources
-(pod_status, events, logs, metrics, traces). Two lines from the same log are one source.
+## Independent corroboration (reported separately, NOT part of the label)
+`grounded_sources` = how many different sources back the answer (1, 2 or more). Report the share of
+supported answers with 1 source and with 2 or more, for each agent.
 
-## Notes
-- Abstentions (empty root cause) are reported separately and count as incorrect for accuracy.
-- Two people should score a sample of runs separately and compare, if possible.
+## Procedure
+1. Generate the blind sheet with `rca.labeling_sheet` (agent names hidden, rows shuffled).
+2. Fill in support_label for every row, then merge. Do not look at the key file before you finish.
+3. Abstentions are not labelled. They are reported separately and count as incorrect for accuracy.
+4. If possible, have a second person label 20% of the rows and report agreement.

@@ -47,6 +47,7 @@ class Diagnosis:
     retries: int = 0
     abstained: bool = False
     sources_read: list = field(default_factory=list)
+    candidate: str = ""                                 # answer the agent wanted to give before the rule made it abstain
 
 
 def parse_all(text):
@@ -187,7 +188,8 @@ class TwoEvidenceAgent(_LoopAgent):
     def _finish(self, obj, problem, raws, tokens, seconds, step, retries, opened):
         if problem:  # rule still broken after the retries: abstain rather than guess
             return Diagnosis("", _clean_evidence(obj.get("evidence")), "\n---\n".join(raws),
-                             tokens, seconds, step, retries, abstained=True, sources_read=opened)
+                             tokens, seconds, step, retries, abstained=True, sources_read=opened,
+                             candidate=str(obj.get("root_cause", "")).strip())
         return super()._finish(obj, problem, raws, tokens, seconds, step, retries, opened)
 
 

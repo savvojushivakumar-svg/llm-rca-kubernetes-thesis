@@ -82,6 +82,7 @@ def test_two_evidence_abstains_when_rule_still_broken():
     llm = Scripted([READ_STATUS, ONE, ONE, ONE])
     d = TwoEvidenceAgent(llm, LABELS).diagnose(MEM)
     assert d.abstained and d.root_cause == "" and d.retries == 2
+    assert d.candidate == "memory_limit_too_low"  # kept so we can count unnecessary abstentions
 
 
 def test_fabricated_quote_is_rejected():
@@ -165,3 +166,4 @@ def test_no_significant_change_quote_does_not_count():
     cited = [{"source": "logs", "quote": "no significant change in any item"},
              {"source": "metrics", "quote": "cpu up"}]
     assert grounded_sources(cited, ev) == {"metrics"}
+

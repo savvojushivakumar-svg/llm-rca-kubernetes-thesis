@@ -16,6 +16,7 @@ def build(rows):
             "agent": agent, "fault_type": ft, "runs": n,
             "accuracy": sum(r["correct"] for r in rs) / n,
             "abstained": sum(r["abstained"] for r in rs) / n,
+            "abstained_but_candidate_correct": sum(bool(r["abstained"] and r.get("candidate_correct")) for r in rs) / n,
             "correct_but_under_2_grounded": sum(r["correct"] and r["grounded_sources"] < 2 for r in rs) / n,
             "mean_tokens": sum(r["tokens"] for r in rs) / n,
             "mean_seconds": sum(r["seconds"] for r in rs) / n,
