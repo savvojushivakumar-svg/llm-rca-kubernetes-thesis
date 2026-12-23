@@ -57,5 +57,4 @@ Set `LLM_API_KEY`, `LLM_BASE_URL` and `LLM_MODEL` (see `.env.example`). Never co
 ## Other limits
 One model, three fault types, 30 cases, free API tiers whose limits change. Record the exact model and run dates.
 
-## AI assistance
-The code was written with AI assistance (Claude); the supervisor allowed this. The explanation, the rubric and the analysis of results are the student's own and checked by the student.
+
