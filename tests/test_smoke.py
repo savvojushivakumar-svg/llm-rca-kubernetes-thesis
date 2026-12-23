@@ -167,3 +167,16 @@ def test_no_significant_change_quote_does_not_count():
              {"source": "metrics", "quote": "cpu up"}]
     assert grounded_sources(cited, ev) == {"metrics"}
 
+
+
+def test_experiment2_agents_share_loop_and_ruleout_needs_alternative():
+    from rca.agents import AGENTS, HINT_V2, RuleOutAgent
+    assert set(AGENTS) >= {"baseline_v2", "two_evidence_v2", "two_evidence_ruleout"}
+    assert HINT_V2 in AGENTS["baseline_v2"](Scripted([]), LABELS)._system(MEM)
+    alt = next(x for x in LABELS if x != "memory_limit_too_low")
+    good = j(action="final", root_cause="memory_limit_too_low", alternative=alt,
+             why_not="no network errors", evidence=[{"source": "pod_status", "quote": "reason oomkilled"},
+                                                    {"source": "metrics", "quote": "MEMORY NEAR LIMIT"}])
+    llm = Scripted([READ_STATUS, READ_METRICS, GOOD, good])
+    d = RuleOutAgent(llm, LABELS).diagnose(MEM)
+    assert d.retries == 1 and not d.abstained  # missing alternative/why_not is sent back once

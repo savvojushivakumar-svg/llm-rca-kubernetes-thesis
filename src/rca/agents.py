@@ -29,6 +29,19 @@ Allowed root_cause labels: <<LABELS>>
 Available sources: <<SOURCES>>
 """
 
+# Experiment 2 only. General SRE knowledge about side effects; written after the error analysis of
+# Experiment 1, so Experiment 2 is exploratory (see README).
+HINT_V2 = """
+Diagnosis guidance: a resource fault shows up in that resource's own metric, but side effects mislead.
+CPU often rises as a side effect of memory pressure (garbage collection, swapping), while memory rarely
+grows as a side effect of CPU load. So if a service's memory grew several-fold, prefer memory_exhaustion
+even when its CPU also rose. Use cpu_exhaustion when CPU rose and memory did not grow notably. Use
+network_latency only when latency rose while that service's own cpu and mem did not. Latency, errors and
+slow traces are usually symptoms, not causes. Before you finish, compare the cpu, mem and latency changes of
+the service you blame."""
+RULEOUT_RULE = (' Also add to your final answer: "alternative": "<the most plausible other label>" and '
+                '"why_not": "<one sentence, citing a quote or number, on why the evidence rules it out>".')
+
 BASELINE_RULE = "Cite the evidence you relied on."
 TWO_EVIDENCE_RULE = ("Rule: cite at least two quotes from two DIFFERENT sources, each copied exactly from "
                      "that source and each supporting your conclusion. Two lines from the same source count "
@@ -96,9 +109,10 @@ class Agent(ABC):
 
 class _LoopAgent(Agent):
     rule = ""
+    prompt = BASE_PROMPT
 
     def _system(self, case):
-        text = BASE_PROMPT.replace("<<LABELS>>", ", ".join(self.labels) or "(free text)")
+        text = self.prompt.replace("<<LABELS>>", ", ".join(self.labels) or "(free text)")
         text = text.replace("<<SOURCES>>", ", ".join(sorted(case.evidence)))
         return text + self.rule
 
@@ -193,4 +207,33 @@ class TwoEvidenceAgent(_LoopAgent):
         return super()._finish(obj, problem, raws, tokens, seconds, step, retries, opened)
 
 
-AGENTS = {"baseline": BaselineAgent, "two_evidence": TwoEvidenceAgent}
+class BaselineAgentV2(BaselineAgent):
+    name = "baseline_v2"
+    prompt = BASE_PROMPT + HINT_V2
+
+
+class TwoEvidenceAgentV2(TwoEvidenceAgent):
+    name = "two_evidence_v2"
+    prompt = BASE_PROMPT + HINT_V2
+
+
+class RuleOutAgent(TwoEvidenceAgentV2):
+    """Two-evidence rule plus: name the strongest competing cause and say why the evidence excludes it."""
+    name = "two_evidence_ruleout"
+    rule = TWO_EVIDENCE_RULE + RULEOUT_RULE
+
+    def _check_final(self, obj, case, opened):
+        problem = super()._check_final(obj, case, opened)
+        if problem:
+            return problem
+        alt = str(obj.get("alternative", "")).strip()
+        label = str(obj.get("root_cause", "")).strip()
+        if not alt or not str(obj.get("why_not", "")).strip():
+            return 'Add "alternative" (another label) and "why_not" (why the evidence rules it out).'
+        if alt == label or (self.labels and alt not in self.labels):
+            return '"alternative" must be a different label from the allowed list.'
+        return None
+
+
+AGENTS = {"baseline": BaselineAgent, "two_evidence": TwoEvidenceAgent, "baseline_v2": BaselineAgentV2,
+          "two_evidence_v2": TwoEvidenceAgentV2, "two_evidence_ruleout": RuleOutAgent}

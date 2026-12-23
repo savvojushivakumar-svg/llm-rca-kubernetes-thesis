@@ -1,0 +1,9 @@
+{
+  "seed": 42,
+  "fault_types": ["memory_exhaustion", "cpu_exhaustion", "network_latency"],
+  "cases_per_fault": 10,
+  "repeats": 1,
+  "agents": ["baseline_v2", "two_evidence_v2", "two_evidence_ruleout"],
+  "cases_file": "data/rcaeval_re2ob_cases.jsonl",
+  "results_file": "results/results_exp2.jsonl"
+}

@@ -8,6 +8,10 @@ Does requiring an LLM agent to cite two independent pieces of supporting evidenc
 
 The scope (three fault types, instead of misconfiguration) was agreed with the supervisor by email on 9 December 2026. The benchmark has no misconfiguration faults.
 
+## Experiments
+- **Experiment 1** (`config.json`): baseline and two_evidence, original prompt. Final, reported as is.
+- **Experiment 2** (`config_exp2.json`): `baseline_v2`, `two_evidence_v2` (same agents plus a general SRE hint about side effects) and `two_evidence_ruleout` (also names and excludes the strongest competing cause). The hint was written after the error analysis of Experiment 1 and after looking at the evidence of all 45 cases, so Experiment 2 is **exploratory**, not an unbiased test.
+
 ## Status (9 December 2026)
 - Code is complete and covered by 19 unit tests on invented data with a scripted fake model (`python -m pytest -q`).
 - Real data is connected: 45 cases converted from RCAEval RE2-OB (`data/rcaeval_re2ob_cases.jsonl`), licence CC BY 4.0.
